@@ -1,0 +1,10 @@
+{
+  "name": "مراقب مواعيد السفارة التركية - دمشق",
+  "short_name": "مراقب السفارة",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#102a43",
+  "lang": "ar",
+  "dir": "rtl"
+}

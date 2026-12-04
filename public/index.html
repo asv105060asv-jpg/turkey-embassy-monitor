@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>مراقب مواعيد السفارة التركية - دمشق</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="mark">◉</div>
+      <div>
+        <h1>مراقب مواعيد السفارة التركية</h1>
+        <p>دمشق · تقويم المواعيد</p>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="row">
+        <span class="label">حالة المراقبة</span>
+        <span id="running" class="pill">جارٍ التحميل</span>
+      </div>
+      <h2 id="status">جارٍ الاتصال بخادم المراقبة…</h2>
+      <p id="details" class="muted">يتم فحص صفحة السفارة كل 60 ثانية.</p>
+      <div class="stats">
+        <div><small>آخر فحص</small><strong id="checked">—</strong></div>
+        <div><small>الفاصل</small><strong>60 ثانية</strong></div>
+        <div><small>آخر تغيير</small><strong id="changedAt">—</strong></div>
+      </div>
+      <div class="actions">
+        <button id="notify">تفعيل إشعارات المتصفح</button>
+        <button id="sound" class="secondary">تجربة صوت الإنذار</button>
+      </div>
+      <div class="actions">
+        <button id="check" class="secondary">فحص الآن</button>
+        <button id="toggle" class="danger">إيقاف المراقبة</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>رابط التقويم المراقَب</h3>
+      <a id="target" href="https://appointment.visafg.com/calendar/7?month=2026-12" target="_blank" rel="noopener">
+        فتح تقويم السفارة في نافذة جديدة
+      </a>
+      <p class="muted">التنبيه يعني أن محتوى الصفحة تغيّر، وليس تأكيداً تلقائياً بأن موعداً متاحاً. افتح التقويم للتحقق قبل الحجز.</p>
+    </section>
+
+    <section class="panel">
+      <h3>سجل المراقبة</h3>
+      <div id="log" class="log">بانتظار أول فحص…</div>
+    </section>
+
+    <footer>اترك هذه الصفحة مفتوحة لتلقي التنبيه الصوتي وإشعارات المتصفح. الخادم يواصل الفحص ما دام مستضافاً ويعمل.</footer>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
