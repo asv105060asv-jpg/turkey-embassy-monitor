@@ -1,77 +1,20 @@
 const $ = id => document.getElementById(id);
-let previousChanged = null;
-let audioContext = null;
-let isRunning = true;
-
-function fmt(value) {
-  if (!value) return "—";
-  return new Date(value).toLocaleString("ar", {dateStyle:"short", timeStyle:"medium"});
-}
-function beep() {
-  try {
-    audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
-    if (audioContext.state === "suspended") audioContext.resume();
-    const now = audioContext.currentTime;
-    [0, .28, .56].forEach((offset, i) => {
-      const osc = audioContext.createOscillator();
-      const gain = audioContext.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.value = i === 1 ? 880 : 660;
-      gain.gain.setValueAtTime(.0001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(.18, now + offset + .02);
-      gain.gain.exponentialRampToValueAtTime(.0001, now + offset + .18);
-      osc.connect(gain); gain.connect(audioContext.destination);
-      osc.start(now + offset); osc.stop(now + offset + .2);
-    });
-  } catch(e) { console.warn("Audio unavailable", e); }
-}
-async function notify(title, body) {
-  if ("Notification" in window && Notification.permission === "granted") {
-    new Notification(title, {body, icon:"/icon.svg", tag:"embassy-monitor"});
-  }
-}
-function addLog(text) {
-  const line = `${new Date().toLocaleTimeString("ar")} — ${text}`;
-  $("log").textContent = line + "\n" + $("log").textContent;
-}
-async function refresh() {
-  try {
-    const r = await fetch("/api/status", {cache:"no-store"});
-    const s = await r.json();
-    isRunning = s.running;
-    $("running").textContent = s.running ? "مفعّلة" : "متوقفة";
-    $("running").className = s.running ? "pill" : "pill off";
-    $("status").textContent = s.status;
-    $("details").textContent = s.error ? `${s.error} — ${s.details}` : s.details;
-    $("checked").textContent = fmt(s.checkedAt);
-    $("changedAt").textContent = fmt(s.lastChangeAt);
-    $("toggle").textContent = s.running ? "إيقاف المراقبة" : "تشغيل المراقبة";
-    if (s.changed && s.lastChangeAt && s.lastChangeAt !== previousChanged) {
-      previousChanged = s.lastChangeAt;
-      beep();
-      notify("تغيير في تقويم السفارة", "تغيّر محتوى صفحة المواعيد. افتح التقويم للتحقق.");
-      addLog("اكتُشف تغيير في صفحة السفارة؛ تحقق يدوياً من المواعيد.");
-    }
-    if (s.error) addLog("تعذّر الوصول إلى الموقع: " + s.error);
-  } catch(e) {
-    $("status").textContent = "تعذر الاتصال بخادم المراقبة";
-    $("details").textContent = e.message;
-  }
-}
-$("notify").onclick = async () => {
-  if (!("Notification" in window)) return alert("هذا المتصفح لا يدعم إشعارات الويب.");
-  const p = await Notification.requestPermission();
-  alert(p === "granted" ? "تم تفعيل الإشعارات." : "لم يتم السماح بالإشعارات.");
-};
-$("sound").onclick = () => { beep(); addLog("تم اختبار صوت الإنذار."); };
-$("check").onclick = async () => {
-  $("check").textContent = "جارٍ الفحص…";
-  try { await fetch("/api/check-now", {method:"POST"}); await refresh(); }
-  finally { $("check").textContent = "فحص الآن"; }
-};
-$("toggle").onclick = async () => {
-  const r = await fetch("/api/toggle", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({running:!isRunning})});
-  await refresh();
-};
-refresh();
-setInterval(refresh, 5000);
+let ctx, timer, active=false, running=true, seen=null, registration;
+const stop=document.createElement('button'); stop.textContent='إيقاف الزمور فقط'; stop.style.cssText='display:none;background:#a61b1b;color:white;width:100%;margin-top:12px';
+const banner=document.createElement('div'); banner.style.cssText='display:none;background:#a61b1b;color:white;padding:16px;border-radius:12px;margin:12px 0;font-weight:bold';
+$('sound').parentElement.after(banner,stop);
+function log(t){$('log').textContent=(new Date().toLocaleTimeString('ar')+' — '+t+'\n'+$('log').textContent).slice(0,6000)}
+async function unlock(){ctx ||= new (window.AudioContext||window.webkitAudioContext)(); await ctx.resume()}
+function pulse(){if(!active||!ctx||ctx.state!=='running')return; const t=ctx.currentTime; const o=ctx.createOscillator(),g=ctx.createGain(); o.type='triangle'; o.frequency.setValueAtTime(650,t);o.frequency.exponentialRampToValueAtTime(1550,t+.65);o.frequency.exponentialRampToValueAtTime(650,t+1.3);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.65,t+.06);g.gain.setValueAtTime(.65,t+1.2);g.gain.linearRampToValueAtTime(.001,t+1.35);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+1.4);}
+function alarm(message){banner.textContent=message;banner.style.display='block';stop.style.display='block';if(active)return;active=true;pulse();timer=setInterval(()=>{pulse();navigator.vibrate?.([400,150,400]);},1600);navigator.vibrate?.([400,150,400]);}
+stop.onclick=()=>{active=false;clearInterval(timer);navigator.vibrate?.(0);banner.style.display=stop.style.display='none';};
+async function notify(message){try{if(Notification.permission==='granted'&&registration)await registration.showNotification('مراقب السفارة التركية',{body:message,icon:'/icon.svg',tag:'embassy-monitor',vibrate:[400,150,400],requireInteraction:true});}catch(e){log('تعذر إرسال الإشعار: '+e.message)}}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then(r=>registration=r).catch(e=>log('تعذر إعداد الإشعارات: '+e.message));
+$('notify').onclick=async()=>{try{await unlock();if(!('Notification' in window))throw Error('المتصفح لا يدعم الإشعارات');const p=await Notification.requestPermission();if(p==='granted'){registration=await navigator.serviceWorker.ready;await notify('إشعار تجريبي — تم تفعيل التنبيهات');log('تم طلب إشعار تجريبي');}else log('لم يتم السماح بالإشعارات');}catch(e){log(e.message)}};
+$('sound').onclick=async()=>{try{await unlock();alarm('اختبار صفارة الطوارئ — اضغط إيقاف الزمور');log('اختبار الصفارة');}catch(e){log(e.message)}};
+const fmt=v=>v?new Date(v).toLocaleString('ar'):'—';
+let initialized=false,busy=false;
+async function refresh(){if(busy)return;busy=true;try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error(r.status);const s=await r.json();running=s.running;$('running').textContent=running?'مفعّلة':'متوقفة';$('running').className=running?'pill':'pill off';$('status').textContent=s.status;$('details').textContent=s.error?s.error+' — '+s.details:s.details;$('checked').textContent=fmt(s.checkedAt);$('changedAt').textContent=fmt(s.lastChangeAt);$('toggle').textContent=running?'إيقاف المراقبة':'تشغيل المراقبة';if(initialized&&s.lastChangeAt&&s.lastChangeAt!==seen){const msg='تغيّر تقويم السفارة أو عاد للاستجابة. تحقق من المواعيد.';alarm(msg);notify(msg);log(msg);}seen=s.lastChangeAt;initialized=true;}catch(e){$('status').textContent='تعذر الاتصال بخادم المراقبة';}finally{busy=false}}
+$('check').onclick=async()=>{try{await fetch('/api/check-now',{method:'POST'});await refresh()}catch(e){log(e.message)}};
+$('toggle').onclick=async()=>{try{await fetch('/api/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({running:!running})});await refresh()}catch(e){log(e.message)}};
+refresh();setInterval(refresh,5000);
