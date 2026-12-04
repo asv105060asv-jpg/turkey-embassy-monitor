@@ -137,4 +137,58 @@ app.post("/api/toggle", (req, res) => {
 });
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`Monitor running on port ${port}`));
+app.listen(port, () => console.log(`Monitor running on port ${port}`)); 
+async function sendTelegram(message) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+
+  if (!token || !chatId) {
+    console.log("Telegram settings missing");
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: message
+        }),
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+
+    const result = await response.json();
+    console.log("Telegram:", result.ok ? "Sent" : "Failed " + result.error_code);
+  } catch {
+    console.log("Telegram connection failed");
+  }
+}
+
+sendTelegram(
+  "✅ تم تشغيل مراقب مواعيد السفارة التركية بنجاح"
+);
+
+let telegramLastChange = state.lastChangeAt;
+
+setInterval(() => {
+  if (
+    state.lastChangeAt &&
+    state.lastChangeAt !== telegramLastChange
+  ) {
+    telegramLastChange = state.lastChangeAt;
+
+    sendTelegram(
+      "🚨 تنبيه عاجل 🚨\n" +
+      "تم اكتشاف تغيير في صفحة مواعيد السفارة التركية.\n" +
+      "تحقق من توفر المواعيد الآن:\n" +
+      TARGET
+    );
+  }
+}, 1000);
+
