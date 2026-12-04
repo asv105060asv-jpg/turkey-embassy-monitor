@@ -138,37 +138,123 @@ app.post("/api/toggle", (req, res) => {
 
 const port = process.env.PORT || 3000;
 app.listen(port, () => console.log(`Monitor running on port ${port}`)); 
-async function sendTelegram(message) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
 
-  if (!token || !chatId) {
-    console.log("Telegram settings missing");
-    return;
+const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const subscribers = new Set();
+
+if (process.env.TELEGRAM_CHAT_ID) {
+  subscribers.add(String(process.env.TELEGRAM_CHAT_ID));
+}
+
+let updateOffset = 0;
+let polling = false;
+
+async function telegramApi(method, data = {}) {
+  const response = await fetch(
+    `https://api.telegram.org/bot${TELEGRAM_TOKEN}/${method}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(25000)
+    }
+  );
+
+  const result = await response.json();
+
+  if (!result.ok) {
+    throw new Error(
+      result.description || "Telegram API error"
+    );
   }
 
-  try {
-    const response = await fetch(
-      `https://api.telegram.org/bot${token}/sendMessage`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: message
-        }),
-        signal: AbortSignal.timeout(15000)
-      }
-    );
+  return result.result;
+}
 
-    const result = await response.json();
-    console.log("Telegram:", result.ok ? "Sent" : "Failed " + result.error_code);
-  } catch {
-    console.log("Telegram connection failed");
+async function sendToChat(chatId, message) {
+  try {
+    await telegramApi("sendMessage", {
+      chat_id: chatId,
+      text: message
+    });
+    console.log("Telegram: Sent");
+  } catch (err) {
+    console.log("Telegram:", err.message);
   }
 }
+
+async function sendTelegram(message) {
+  for (const chatId of subscribers) {
+    await sendToChat(chatId, message);
+  }
+}
+
+async function checkTelegramSubscribers() {
+  if (polling || !TELEGRAM_TOKEN) return;
+  polling = true;
+
+  try {
+    const updates = await telegramApi("getUpdates", {
+      offset: updateOffset,
+      timeout: 10,
+      allowed_updates: ["message"]
+    });
+
+    for (const update of updates) {
+      updateOffset = update.update_id + 1;
+
+      const msg = update.message;
+      if (!msg || msg.chat.type !== "private") continue;
+
+      const chatId = String(msg.chat.id);
+      const text = (msg.text || "").trim();
+
+      if (text === "/start") {
+        subscribers.add(chatId);
+
+        await sendToChat(
+          chatId,
+          "✅ تم اشتراكك بنجاح\n\n" +
+          "🇹🇷 مراقب مواعيد السفارة التركية\n" +
+          "📍 دمشق\n\n" +
+          "🔔 ستصلك تنبيهات عند اكتشاف تغيير في صفحة المواعيد.\n\n" +
+          "لإلغاء الاشتراك أرسل /stop"
+        );
+
+        console.log("Subscribers:", subscribers.size);
+      }
+
+      else if (text === "/stop") {
+        subscribers.delete(chatId);
+
+        await sendToChat(
+          chatId,
+          "تم إلغاء اشتراكك بنجاح.\n" +
+          "للاشتراك مجدداً أرسل /start"
+        );
+      }
+
+      else if (text === "/status") {
+        await sendToChat(
+          chatId,
+          "🇹🇷 مراقب السفارة التركية\n\n" +
+          "حالة المراقبة: " + state.status + "\n" +
+          "عدد المشتركين: " + subscribers.size + "\n" +
+          "الفحص كل 60 ثانية"
+        );
+      }
+    }
+  } catch (err) {
+    console.log("Telegram polling:", err.message);
+  } finally {
+    polling = false;
+  }
+}
+
+setInterval(checkTelegramSubscribers, 3000);
+checkTelegramSubscribers();
 
 sendTelegram(
   "✅ تم تشغيل مراقب مواعيد السفارة التركية بنجاح"
@@ -184,11 +270,11 @@ setInterval(() => {
     telegramLastChange = state.lastChangeAt;
 
     sendTelegram(
-      "🚨 تنبيه عاجل 🚨\n" +
-      "تم اكتشاف تغيير في صفحة مواعيد السفارة التركية.\n" +
-      "تحقق من توفر المواعيد الآن:\n" +
+      "🚨 تنبيه عاجل 🚨\n\n" +
+      "🇹🇷 السفارة التركية - دمشق\n\n" +
+      "تم اكتشاف تغيير في صفحة المواعيد.\n" +
+      "تحقق من توفر المواعيد الآن:\n\n" +
       TARGET
     );
   }
 }, 1000);
-
