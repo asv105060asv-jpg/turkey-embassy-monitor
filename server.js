@@ -183,6 +183,16 @@ async function sendToChat(chatId, message) {
   } catch (err) {
     console.log("Telegram:", err.message);
   }
+}(chatId, message) {
+  try {
+    await telegramApi("sendMessage", {
+      chat_id: chatId,
+      text: message
+    });
+    console.log("Telegram: Sent");
+  } catch (err) {
+    console.log("Telegram:", err.message);
+  }
 }
 
 async function sendTelegram(message) {
