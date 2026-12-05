@@ -177,23 +177,40 @@ async function sendToChat(chatId, message) {
   try {
     await telegramApi("sendMessage", {
       chat_id: chatId,
-      text: message
-    });
-    console.log("Telegram: Sent");
-  } catch (err) {
-    console.log("Telegram:", err.message);
-  }
-}(chatId, message) {
-  try {
-    await telegramApi("sendMessage", {
-      chat_id: chatId,
-      text: message
+      text: message,
+      reply_markup: {
+        inline_keyboard: [
+          [
+            {
+              text: "🛂 التشييك على نتيجة الفيزا",
+              web_app: {
+                url: "https://appointment.visafg.com/application/"
+              }
+            }
+          ],
+          [
+            {
+              text: "📅 التشييك على نتيجة الموعد",
+              web_app: {
+                url: "https://appointment.visafg.com/appointment/status"
+              }
+            }
+          ],
+          [
+            {
+              text: "🚨 المراقبة والزمور",
+              url: "https://turkey-embassy-monitor.onrender.com"
+            }
+          ]
+        ]
+      }
     });
     console.log("Telegram: Sent");
   } catch (err) {
     console.log("Telegram:", err.message);
   }
 }
+
 
 async function sendTelegram(message) {
   for (const chatId of subscribers) {
